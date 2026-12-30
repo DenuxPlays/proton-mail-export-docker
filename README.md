@@ -28,7 +28,7 @@ Pull a specific release with:
 docker pull ghcr.io/denuxplays/proton-mail-export-docker:v1.0.0-1.0.7
 ```
 
-Each supported architecture is built on its matching GitHub Actions runner. The workflow then combines the architecture-specific images into a multi-platform tag. Pull requests build both architectures without publishing an image.
+The workflow builds `linux/amd64` and `linux/arm64` on separate native runners, pushes each image by digest, then combines those digests into a single multi-platform tag. It does not publish architecture-suffixed tags. Pull requests build both architectures without publishing an image.
 
 ## Updating Proton Mail Export
 

@@ -1,0 +1,126 @@
+name: Docker Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set image tags
+        id: version
+        shell: bash
+        run: |
+          upstream_version="$(sed -n 's/^ARG PROTON_MAIL_EXPORT_VERSION=//p' Dockerfile)"
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Release tag must use vMAJOR.MINOR.PATCH (got $GITHUB_REF_NAME)" >&2
+              exit 1
+            fi
+            project_version="${GITHUB_REF_NAME#v}"
+            image_tag="v${project_version}-${upstream_version}"
+          else
+            image_tag=main
+          fi
+          echo "image=${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=${image_tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish architecture image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.version.outputs.image }}:${{ steps.version.outputs.tag }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=proton-mail-export-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=proton-mail-export-${{ matrix.arch }}
+
+  merge:
+    name: Publish multi-architecture image
+    if: github.event_name != 'pull_request'
+    needs:
+      - build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set image tags
+        id: version
+        shell: bash
+        run: |
+          upstream_version="$(sed -n 's/^ARG PROTON_MAIL_EXPORT_VERSION=//p' Dockerfile)"
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Release tag must use vMAJOR.MINOR.PATCH (got $GITHUB_REF_NAME)" >&2
+              exit 1
+            fi
+            project_version="${GITHUB_REF_NAME#v}"
+            echo "tag=v${project_version}-${upstream_version}" >> "$GITHUB_OUTPUT"
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=main" >> "$GITHUB_OUTPUT"
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "image=${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge architecture images
+        shell: bash
+        run: |
+          image="${{ steps.version.outputs.image }}"
+          docker buildx imagetools create \
+            --tag "$image:${{ steps.version.outputs.tag }}" \
+            "$image:${{ steps.version.outputs.tag }}-amd64" \
+            "$image:${{ steps.version.outputs.tag }}-arm64"
+          if [[ "${{ steps.version.outputs.latest }}" == "true" ]]; then
+            docker buildx imagetools create \
+              --tag "$image:latest" \
+              "$image:${{ steps.version.outputs.tag }}-amd64" \
+              "$image:${{ steps.version.outputs.tag }}-arm64"
+          fi

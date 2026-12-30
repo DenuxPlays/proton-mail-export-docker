@@ -131,12 +131,15 @@ jobs:
         run: |
           upstream_version="$(sed -n 's/^ARG PROTON_MAIL_EXPORT_VERSION=//p' Dockerfile)"
           if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "Release tag must use vMAJOR.MINOR.PATCH (got $GITHUB_REF_NAME)" >&2
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+              echo "Release tag must use v<project-version>-<proton-mail-export-version> (got $GITHUB_REF_NAME)" >&2
               exit 1
             fi
-            project_version="${GITHUB_REF_NAME#v}"
-            echo "tag=v${project_version}-${upstream_version}" >> "$GITHUB_OUTPUT"
+            if [[ "${BASH_REMATCH[1]}" != "$upstream_version" ]]; then
+              echo "Release tag upstream version (${BASH_REMATCH[1]}) does not match Dockerfile version ($upstream_version)" >&2
+              exit 1
+            fi
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "latest=true" >> "$GITHUB_OUTPUT"
           else
             echo "tag=main" >> "$GITHUB_OUTPUT"

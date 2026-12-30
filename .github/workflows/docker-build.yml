@@ -15,7 +15,7 @@ permissions:
 jobs:
   prepare:
     name: Prepare image name
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       image: ${{ steps.image.outputs.image }}
     steps:
@@ -105,7 +105,7 @@ jobs:
   merge:
     name: Publish multi-platform image
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs:
       - prepare
       - build

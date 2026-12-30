@@ -36,12 +36,18 @@ FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        gosu \
         libgcc-s1 \
         libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /install/ /usr/local/
 COPY --from=build /src/LICENSE /usr/share/licenses/proton-mail-export/LICENSE
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+
+ENV HOME=/home/proton-export \
+    UID=1000 \
+    GID=1000
 
 WORKDIR /data
-ENTRYPOINT ["/usr/local/bin/proton-mail-export-cli"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

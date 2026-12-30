@@ -16,6 +16,19 @@ docker run --rm -it \
 
 The CLI will prompt for the operation and account credentials. The mounted directory is where exported mail and logs are stored. Do not pass passwords as command-line arguments; use the interactive prompts.
 
+The Proton CLI runs as UID/GID `1000:1000` by default, not as root. Override them at runtime to match the owner of your bind-mounted directory:
+
+```sh
+docker run --rm -it \
+  -e UID="$(id -u)" \
+  -e GID="$(id -g)" \
+  -v "$PWD/export:/data" \
+  ghcr.io/denuxplays/proton-mail-export-docker:latest \
+  --dir /data
+```
+
+UID and GID must both be non-zero. The entrypoint prepares writable paths, then drops privileges before starting the Proton CLI.
+
 ## Image tags
 
 - `main` tracks successful builds from the `main` branch.

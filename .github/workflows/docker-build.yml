@@ -169,6 +169,20 @@ jobs:
             exit 1
           fi
 
+          for digest in "${digests[@]}"; do
+            for attempt in {1..20}; do
+              if docker buildx imagetools inspect "$digest" >/dev/null 2>&1; then
+                break
+              fi
+              if [[ "$attempt" -eq 20 ]]; then
+                echo "Digest did not become available in GHCR: $digest" >&2
+                docker buildx imagetools inspect "$digest"
+                exit 1
+              fi
+              sleep 3
+            done
+          done
+
           docker buildx imagetools create \
             --tag "${IMAGE}:${IMAGE_TAG}" \
             "${digests[@]}"
